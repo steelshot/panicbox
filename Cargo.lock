@@ -392,9 +392,9 @@ dependencies = [
 
 [[package]]
 name = "fallible-iterator"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4443176a9f2c162692bd3d352d745ef9413eec5782a80d8fd6f8a1ac692a07f7"
+checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
 
 [[package]]
 name = "fancy-regex"
@@ -954,7 +954,7 @@ dependencies = [
  "panicbox-build",
  "panicbox-report",
  "panicbox-shared",
- "pdb",
+ "pdb2",
  "rmcp",
  "schemars",
  "serde",
@@ -1017,13 +1017,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a28d003a040eac4d70a6c40185593e79451f27a6e870dcdfb90b53fa7b2083b"
 
 [[package]]
-name = "pdb"
-version = "0.8.0"
+name = "pdb2"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82040a392923abe6279c00ab4aff62d5250d1c8555dc780e4b02783a7aa74863"
+checksum = "79985b314ce0dff98f8be401e878dc9914ae8333559397addb4f99f037fe61fc"
 dependencies = [
  "fallible-iterator",
- "scroll 0.11.0",
+ "scroll 0.12.0",
  "uuid",
 ]
 
@@ -1313,9 +1313,9 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scroll"
-version = "0.11.0"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04c565b551bafbef4157586fa379538366e4385d42082f255bfd96e4fe8519da"
+checksum = "6ab8598aa408498679922eff7fa985c25d58a90771bd6be794434c5277eab1a6"
 
 [[package]]
 name = "scroll"

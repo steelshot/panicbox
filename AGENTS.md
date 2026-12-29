@@ -69,7 +69,7 @@ as the workspace may already depend on one.
 |---|---|
 | MCP server | `rmcp` (official Rust SDK), in `crates/panicbox-cli/src/mcp.rs` |
 | Command-line parsing | `clap` (derive, without colour or suggestions), in `crates/panicbox-cli/src/main.rs` |
-| Minidump reading | `minidump`; PDB symbols: `pdb`; PE parsing in the CLI: `object` |
+| Minidump reading | `minidump`; PDB symbols: `pdb2`; PE parsing in the CLI: `object` |
 | Stack unwinding in `panicbox analyze` | `framehop` (x64 PE unwind info, chained entries included); the stack-scan fallback is ours, as `framehop` has none |
 | Instruction decoding (detours) | `iced-x86` |
 | Zip bundles | `zip`; JSON (outside handlers): `serde_json` |
