@@ -56,6 +56,7 @@ pub fn name(code: u32) -> &'static str {
         0xC000_0409 => "STACK_BUFFER_OVERRUN/FAST_FAIL",
         0xC000_0008 => "INVALID_HANDLE",
         0xC000_0006 => "IN_PAGE_ERROR",
+        0xC000_013A => "CONTROL_C_EXIT",
         0x8000_0001 => "GUARD_PAGE",
         0x8000_0003 => "BREAKPOINT",
         0x8000_0004 => "SINGLE_STEP",

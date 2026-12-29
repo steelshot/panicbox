@@ -66,6 +66,8 @@ struct Scenario {
     /// `None` = no INI, so the plugin writes and uses the default one.
     ini: Option<&'static str>,
     crash: bool,
+    /// End with `TerminateProcess` on itself, so the plugin never sees `DLL_PROCESS_DETACH`.
+    terminate: bool,
     /// Substrings that must appear in `Panicbox\panicbox.log`.
     expect: &'static [&'static str],
     /// Substrings that must not appear in `Panicbox\panicbox.log`.
@@ -87,6 +89,7 @@ const SCENARIOS: &[Scenario] = &[
         name: "dev",
         ini: Some(DEV_INI),
         crash: false,
+        terminate: false,
         expect: &[
             "profile dev",
             "single-player games",
@@ -154,6 +157,7 @@ const SCENARIOS: &[Scenario] = &[
             "report",
             "mark",
             "exit",
+            "process_end",
         ],
         summary: &["Outcome: exited normally", "== Hangs ==", "== Code patches (hooks) ==", "harness (registered: test inline hook)"],
         // Requested over MCP while the harness runs.
@@ -163,9 +167,10 @@ const SCENARIOS: &[Scenario] = &[
         name: "dev-crash",
         ini: Some(DEV_INI),
         crash: true,
+        terminate: false,
         expect: &["EXCEPTION UNHANDLED (process is about to crash)", "[write 0x8]", "DUMP unhandled: written"],
         reject: &[],
-        events: &["crash", "dump"],
+        events: &["crash", "dump", "process_end"],
         summary: &["Outcome: CRASHED", "ACCESS_VIOLATION", "Likely culprits", "1. harness.exe", "== Crash =="],
         bundle: &["summary.txt", "panicbox.log", "events.jsonl", "manifest.txt", "_unhandled.dmp", "mods/harness/harness_extra.txt"],
     },
@@ -173,6 +178,7 @@ const SCENARIOS: &[Scenario] = &[
         name: "user",
         ini: None,
         crash: false,
+        terminate: false,
         expect: &[
             "profile user",
             "dump helper started: rundll32.exe",
@@ -193,8 +199,19 @@ const SCENARIOS: &[Scenario] = &[
             "WATCH #",
             "live: serving",
         ],
-        events: &["start", "exception", "hang_start", "exit"],
+        events: &["start", "exception", "hang_start", "exit", "process_end"],
         summary: &["Outcome: exited normally"],
+        bundle: &[],
+    },
+    Scenario {
+        name: "terminate",
+        ini: None,
+        crash: false,
+        terminate: true,
+        expect: &["profile user", "dump helper started: rundll32.exe"],
+        reject: &["process detach"],
+        events: &["start", "process_end"],
+        summary: &["Outcome: exited normally after", "(the game ended its process without the usual shutdown)"],
         bundle: &[],
     },
 ];
@@ -436,6 +453,9 @@ fn run(
     cmd.current_dir(&dir);
     if s.crash {
         cmd.env("PANICBOX_CRASH", "1");
+    }
+    if s.terminate {
+        cmd.env("PANICBOX_TERMINATE", "1");
     }
     if s.ini == Some(DEV_INI) {
         cmd.env("PANICBOX_HARNESS_WATCH", "1");

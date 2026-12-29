@@ -136,6 +136,26 @@ pub struct Exit {
     pub crashed: bool,
 }
 
+/// The game's exit code, recorded by the dump helper after the process ended.
+#[derive(Debug, Default, Clone)]
+pub struct ProcessEnd {
+    pub code: u32,
+    pub name: String,
+}
+
+impl ProcessEnd {
+    /// An NTSTATUS error code, such as a fail-fast or an exception that ended the process. `-1` and other application
+    /// error codes are not, nor is Ctrl+C in a console.
+    pub fn is_failure(&self) -> bool {
+        (0xC000_0000..=0xC0FF_FFFF).contains(&self.code) && self.code != 0xC000_013A
+    }
+
+    /// Small codes in decimal, status codes in hex.
+    pub fn code_text(&self) -> String {
+        if self.code < 0x1_0000 { self.code.to_string() } else { format!("0x{:08X}", self.code) }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Run {
     pub start: Option<Start>,
@@ -158,6 +178,7 @@ pub struct Run {
     pub caller_events: Vec<CallerEvent>,
     pub marks: u64,
     pub exit: Option<Exit>,
+    pub process_end: Option<ProcessEnd>,
     pub last_t: f64,
     pub bad_lines: usize,
 }
@@ -323,6 +344,11 @@ impl Run {
             "bundle_file" => self.bundle_files.push((s(v, "source"), s(v, "path"))),
             "mark" => self.marks += 1,
             "exit" => self.exit = Some(Exit { reason: s(v, "reason"), crashed: b(v, "crashed") }),
+            "process_end" => {
+                if let Some(code) = parse_hex(&s(v, "exit_code")).and_then(|c| u32::try_from(c).ok()) {
+                    self.process_end = Some(ProcessEnd { code, name: s(v, "name") });
+                }
+            }
             ev @ ("exec_alloc" | "wndproc_set" | "uef_set" | "veh_add" | "watch_hit" | "protect") => {
                 let caller = list(v, "caller");
                 let detail = match ev {
@@ -374,7 +400,9 @@ impl Run {
     }
 
     pub fn crashed(&self) -> bool {
-        self.crash.is_some() || self.exit.as_ref().is_some_and(|e| e.crashed)
+        self.crash.is_some()
+            || self.exit.as_ref().is_some_and(|e| e.crashed)
+            || self.process_end.as_ref().is_some_and(ProcessEnd::is_failure)
     }
 }
 

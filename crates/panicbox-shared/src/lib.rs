@@ -57,6 +57,9 @@ pub struct DumpShared {
     pub path: [u16; MAX_PATH],
     /// Report bundle written in response to the `Report` event (empty if it failed), then `ReportDone` is set.
     pub report_path: [u16; MAX_PATH],
+    /// The plugin's clock origin (`QueryPerformanceCounter` ticks), so the helper can time events it writes after the
+    /// game has exited.
+    pub clock_start: i64,
 }
 
 /// Writes `Local\PanicboxDump<kind>_<pid>` as a NUL-terminated UTF-16 string into `out`.

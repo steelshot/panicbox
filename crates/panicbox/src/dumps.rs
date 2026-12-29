@@ -167,6 +167,7 @@ pub fn start_helper() {
             log!("dump helper: mapping the request block failed; dumps disabled");
             return;
         }
+        (*view.Value.cast::<DumpShared>()).clock_start = clock::start_ticks();
         let dw = &mut *DUMPS_DIR_W.get();
         dw.push_wide(&to_wide(&out_dir().join(DUMPS_DIR).to_string_lossy()));
         HELPER_PROC.store(pi.hProcess as usize, Relaxed);

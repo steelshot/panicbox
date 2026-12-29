@@ -29,6 +29,11 @@ pub fn init() {
     START.store(t, Relaxed);
 }
 
+/// The `QueryPerformanceCounter` value at attach, which is the same in every process on the machine.
+pub fn start_ticks() -> i64 {
+    START.load(Relaxed)
+}
+
 /// Seconds since the plugin attached.
 pub fn now_sec() -> f64 {
     let mut t = 0i64;

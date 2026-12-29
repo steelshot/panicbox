@@ -13,7 +13,7 @@ Panicbox writes one JSON object per line to `Panicbox\events.jsonl` next to the 
 - Stacks (`stack`, `scan`, `caller`, `chain`, `loader`) are arrays of address strings, innermost first. `caller` starts at the first frame outside Panicbox; in the SDK events (`hook`, `breadcrumb`, `bundle_file`) it is instead the name of the module that called the SDK.
 - Durations and percentages are numbers with three decimals, or `null` if the value was not finite.
 - Optional fields are omitted when they do not apply.
-- Readers should ignore unknown fields and events; new ones may be added in any release. The schema therefore allows additional properties everywhere, and a line with an unknown `ev` only has to have the common fields. A line that would not fit the plugin's fixed buffer is replaced by `{"t":…,"ev":"truncated"}`, which has no `tid`, rather than written incomplete.
+- Readers should ignore unknown fields and events; new ones may be added in any release. The schema therefore allows additional properties everywhere, and a line with an unknown `ev` only has to have the common fields. A line that would not fit the plugin's fixed buffer is replaced by `{"t":…,"ev":"truncated"}`, which has no `tid`, rather than written incomplete. `process_end` has no `tid` either: the dump helper writes it after the game has exited.
 - `system` is true for modules under the Windows directory.
 
 ## Events
@@ -46,7 +46,7 @@ First event of a run.
 
 #### `exit`
 
-Plugin detach. Missing if the process was killed.
+Plugin detach. Missing if the process was killed, or if the game ended its own process without the usual shutdown (see `process_end`).
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -56,6 +56,15 @@ Plugin detach. Missing if the process was killed.
 | `hangs` | integer | yes | Hangs detected. |
 | `longest_hang_ms` | number or `null` | yes |  |
 | `crashed` | boolean | yes | An unhandled exception was reported. |
+
+#### `process_end`
+
+The game's exit code, appended by the dump helper after the process has ended; always the last line. Has no `tid`. Missing if the dump helper was not running (`[Dumps] CrashDumps=0` with both `[Report] Summary=0` and `[Report] AutoBundle=0`) or was itself killed.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `exit_code` | hex string | yes | Process exit code, eight hex digits: `0x00000000` for a normal exit, an NTSTATUS such as `0xC0000409` when the process was ended by a failure. |
+| `name` | string | yes | Readable status name; empty when unknown. |
 
 #### `truncated`
 
