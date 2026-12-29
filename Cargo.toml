@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/panicbox", "crates/panicbox-build", "crates/panicbox-shared", "crates/panicbox-sdk", "crates/panicbox-report", "crates/panicbox-cli", "crates/panicbox-harness", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
