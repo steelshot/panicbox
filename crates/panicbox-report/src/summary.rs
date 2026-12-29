@@ -46,10 +46,27 @@ pub fn outcome(run: &Run) -> String {
     if run.hangs.last().is_some_and(|h| h.ms.is_none()) {
         return format!("HUNG: the game window stopped responding and the run ended {after} after start without recovering");
     }
-    match &run.exit {
-        Some(e) if e.crashed => format!("CRASHED after {after} (reported at exit)"),
-        Some(_) => format!("exited normally after {after}"),
-        None => format!("ended after {after} without a clean shutdown (killed, terminated, or still running)"),
+    if let Some(end) = run.process_end.as_ref().filter(|e| e.is_failure()) {
+        let name = if end.name.is_empty() { String::new() } else { format!(" ({})", end.name) };
+        return format!(
+            "CRASHED after {after}: the process ended with status {}{name}, but no exception reached Panicbox (for example a fail-fast or abort)",
+            end.code_text()
+        );
+    }
+    let code = run.process_end.as_ref().map(|e| e.code);
+    let code_text = run.process_end.as_ref().map_or_else(String::new, |e| e.code_text());
+    match (&run.exit, code) {
+        (Some(e), _) if e.crashed => format!("CRASHED after {after} (reported at exit)"),
+        (Some(_), None | Some(0)) => format!("exited normally after {after}"),
+        (Some(_), Some(_)) => format!("exited after {after} with exit code {code_text}"),
+        // Some games end their own process directly, so the plugin never sees the normal shutdown.
+        (None, Some(0)) => format!("exited normally after {after} (the game ended its process without the usual shutdown)"),
+        (None, Some(_)) => {
+            format!(
+                "ended after {after} with exit code {code_text} without a clean shutdown (killed, or the game ended itself with an error)"
+            )
+        }
+        (None, None) => format!("ended after {after} without a clean shutdown (killed, terminated, or still running)"),
     }
 }
 
@@ -227,4 +244,53 @@ pub fn summary(run: &Run) -> String {
         let _ = writeln!(o, "\n({} unreadable line(s) in the event stream were skipped)", run.bad_lines);
     }
     o.replace('\n', "\r\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcome_of(events: &str) -> (String, bool) {
+        let run = Run::parse(&format!("{{\"t\":0.0,\"ev\":\"start\"}}\n{events}"));
+        (outcome(&run), run.crashed())
+    }
+
+    #[test]
+    fn outcome_uses_the_exit_code_when_the_plugin_saw_no_shutdown() {
+        let (o, crashed) = outcome_of(r#"{"t":90.0,"ev":"process_end","exit_code":"0x00000000","name":""}"#);
+        assert!(o.starts_with("exited normally after 1m 30s (the game ended its process"), "{o}");
+        assert!(!crashed);
+
+        let (o, crashed) = outcome_of(r#"{"t":5.0,"ev":"process_end","exit_code":"0x00000001","name":""}"#);
+        assert!(o.starts_with("ended after 5 s with exit code 1 without a clean shutdown"), "{o}");
+        assert!(!crashed);
+
+        let (o, crashed) = outcome_of(r#"{"t":5.0,"ev":"process_end","exit_code":"0xFFFFFFFF","name":""}"#);
+        assert!(o.contains("exit code 0xFFFFFFFF"), "{o}");
+        assert!(!crashed);
+
+        let (o, _) = outcome_of("");
+        assert!(o.contains("without a clean shutdown (killed, terminated, or still running)"), "{o}");
+    }
+
+    #[test]
+    fn outcome_reports_a_failure_status_as_a_crash() {
+        let (o, crashed) = outcome_of(r#"{"t":5.0,"ev":"process_end","exit_code":"0xC0000409","name":"STACK_BUFFER_OVERRUN/FAST_FAIL"}"#);
+        assert!(o.starts_with("CRASHED after 5 s: the process ended with status 0xC0000409 (STACK_BUFFER_OVERRUN/FAST_FAIL)"), "{o}");
+        assert!(crashed);
+
+        let (_, crashed) = outcome_of(r#"{"t":5.0,"ev":"process_end","exit_code":"0xC000013A","name":"CONTROL_C_EXIT"}"#);
+        assert!(!crashed);
+    }
+
+    #[test]
+    fn outcome_prefers_the_plugin_exit_event() {
+        let exit = r#"{"t":9.0,"ev":"exit","reason":"process_exit","crashed":false}"#;
+        let (o, _) = outcome_of(&format!("{exit}\n{}", r#"{"t":9.1,"ev":"process_end","exit_code":"0x00000000","name":""}"#));
+        assert_eq!(o, "exited normally after 9 s");
+        let (o, _) = outcome_of(&format!("{exit}\n{}", r#"{"t":9.1,"ev":"process_end","exit_code":"0x00000002","name":""}"#));
+        assert_eq!(o, "exited after 9 s with exit code 2");
+        let (o, _) = outcome_of(exit);
+        assert_eq!(o, "exited normally after 9 s");
+    }
 }

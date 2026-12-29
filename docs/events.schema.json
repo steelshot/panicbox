@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/steelshot/panicbox/main/docs/events.schema.json",
   "title": "Event stream (`events.jsonl`)",
-  "description": "Panicbox writes one JSON object per line to `Panicbox\\events.jsonl` next to the plugin; the previous run is kept as `events.prev.jsonl`. The summary, suspect ranking and report bundle are built from this file, and other tools can read it the same way. This schema describes one line; the event is selected by `ev`.\n\n## Conventions\n\n- Every event has `t` (seconds since the plugin loaded, three decimals), `tid` (the thread that wrote it) and `ev` (the event name). The fields below come after those.\n- Addresses are strings: `module+0xOFFSET`, `anon@BASE+0xOFFSET` for private memory (hook trampolines, generated code), or `0x...` when nothing is mapped there. Raw 64-bit values are upper-case hex strings (`\"0x7FF6...\"`) so they survive readers that parse numbers as doubles.\n- Stacks (`stack`, `scan`, `caller`, `chain`, `loader`) are arrays of address strings, innermost first. `caller` starts at the first frame outside Panicbox; in the SDK events (`hook`, `breadcrumb`, `bundle_file`) it is instead the name of the module that called the SDK.\n- Durations and percentages are numbers with three decimals, or `null` if the value was not finite.\n- Optional fields are omitted when they do not apply.\n- Readers should ignore unknown fields and events; new ones may be added in any release. The schema therefore allows additional properties everywhere, and a line with an unknown `ev` only has to have the common fields. A line that would not fit the plugin's fixed buffer is replaced by `{\"t\":…,\"ev\":\"truncated\"}`, which has no `tid`, rather than written incomplete.\n- `system` is true for modules under the Windows directory.",
+  "description": "Panicbox writes one JSON object per line to `Panicbox\\events.jsonl` next to the plugin; the previous run is kept as `events.prev.jsonl`. The summary, suspect ranking and report bundle are built from this file, and other tools can read it the same way. This schema describes one line; the event is selected by `ev`.\n\n## Conventions\n\n- Every event has `t` (seconds since the plugin loaded, three decimals), `tid` (the thread that wrote it) and `ev` (the event name). The fields below come after those.\n- Addresses are strings: `module+0xOFFSET`, `anon@BASE+0xOFFSET` for private memory (hook trampolines, generated code), or `0x...` when nothing is mapped there. Raw 64-bit values are upper-case hex strings (`\"0x7FF6...\"`) so they survive readers that parse numbers as doubles.\n- Stacks (`stack`, `scan`, `caller`, `chain`, `loader`) are arrays of address strings, innermost first. `caller` starts at the first frame outside Panicbox; in the SDK events (`hook`, `breadcrumb`, `bundle_file`) it is instead the name of the module that called the SDK.\n- Durations and percentages are numbers with three decimals, or `null` if the value was not finite.\n- Optional fields are omitted when they do not apply.\n- Readers should ignore unknown fields and events; new ones may be added in any release. The schema therefore allows additional properties everywhere, and a line with an unknown `ev` only has to have the common fields. A line that would not fit the plugin's fixed buffer is replaced by `{\"t\":…,\"ev\":\"truncated\"}`, which has no `tid`, rather than written incomplete. `process_end` has no `tid` either: the dump helper writes it after the game has exited.\n- `system` is true for modules under the Windows directory.",
   "x-groups": [
     { "id": "run", "title": "Run" },
     { "id": "modules", "title": "Modules and windows" },
@@ -17,13 +17,15 @@
   "required": ["t", "ev"],
   "properties": {
     "t": { "type": "number", "minimum": 0, "description": "Seconds since the plugin loaded, three decimals." },
-    "tid": { "type": "integer", "minimum": 0, "description": "Thread that wrote the event. Absent only on `truncated`." },
+    "tid": { "type": "integer", "minimum": 0, "description": "Thread that wrote the event. Absent only on `truncated` and `process_end`." },
     "ev": { "type": "string", "minLength": 1, "description": "Event name." }
   },
   "allOf": [
     { "if": { "properties": { "ev": { "const": "start" } } }, "then": { "$ref": "#/$defs/start" } },
     { "if": { "properties": { "ev": { "const": "exit" } } }, "then": { "$ref": "#/$defs/exit" } },
-    { "if": { "properties": { "ev": { "const": "truncated" } } }, "then": { "$ref": "#/$defs/truncated" }, "else": { "required": ["tid"] } },
+    { "if": { "properties": { "ev": { "const": "process_end" } } }, "then": { "$ref": "#/$defs/process_end" } },
+    { "if": { "properties": { "ev": { "const": "truncated" } } }, "then": { "$ref": "#/$defs/truncated" } },
+    { "if": { "properties": { "ev": { "enum": ["truncated", "process_end"] } } }, "else": { "required": ["tid"] } },
     { "if": { "properties": { "ev": { "const": "module" } } }, "then": { "$ref": "#/$defs/module" } },
     { "if": { "properties": { "ev": { "const": "window" } } }, "then": { "$ref": "#/$defs/window" } },
     { "if": { "properties": { "ev": { "const": "wndproc_changed" } } }, "then": { "$ref": "#/$defs/wndproc_changed" } },
@@ -138,7 +140,7 @@
     },
     "exit": {
       "x-group": "run",
-      "description": "Plugin detach. Missing if the process was killed.",
+      "description": "Plugin detach. Missing if the process was killed, or if the game ended its own process without the usual shutdown (see `process_end`).",
       "type": "object",
       "required": ["reason", "exceptions", "sites", "hangs", "longest_hang_ms", "crashed"],
       "properties": {
@@ -151,6 +153,16 @@
         "hangs": { "$ref": "#/$defs/count", "description": "Hangs detected." },
         "longest_hang_ms": { "$ref": "#/$defs/real" },
         "crashed": { "type": "boolean", "description": "An unhandled exception was reported." }
+      }
+    },
+    "process_end": {
+      "x-group": "run",
+      "description": "The game's exit code, appended by the dump helper after the process has ended; always the last line. Has no `tid`. Missing if the dump helper was not running (`[Dumps] CrashDumps=0` with both `[Report] Summary=0` and `[Report] AutoBundle=0`) or was itself killed.",
+      "type": "object",
+      "required": ["exit_code", "name"],
+      "properties": {
+        "exit_code": { "$ref": "#/$defs/hex", "description": "Process exit code, eight hex digits: `0x00000000` for a normal exit, an NTSTATUS such as `0xC0000409` when the process was ended by a failure." },
+        "name": { "type": "string", "description": "Readable status name; empty when unknown." }
       }
     },
     "module": {

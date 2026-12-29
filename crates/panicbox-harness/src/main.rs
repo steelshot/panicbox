@@ -16,6 +16,7 @@
 
 //! Test process for Panicbox: loads `Panicbox.asi` from the working directory, opens a window, then reproduces the
 //! failure modes the plugin should report, one phase per timer tick. Set `PANICBOX_CRASH=1` to end with a real crash,
+//! `PANICBOX_TERMINATE=1` to end with `TerminateProcess` on itself (as some games do, skipping `DLL_PROCESS_DETACH`),
 //! and `PANICBOX_HARNESS_WATCH=1` to add a hardware watchpoint on `WATCHED` to `Panicbox.ini` before loading the plugin.
 
 use core::ffi::c_void;
@@ -30,7 +31,7 @@ use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
     VirtualProtect,
 };
-use windows_sys::Win32::System::Threading::{CreateThread, Sleep};
+use windows_sys::Win32::System::Threading::{CreateThread, GetCurrentProcess, Sleep, TerminateProcess};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_WNDPROC, GetMessageW, MSG, PostQuitMessage, RegisterClassW,
     SW_SHOWNOACTIVATE, SetTimer, SetWindowLongPtrW, ShowWindow, TranslateMessage, WM_TIMER, WNDCLASSW, WNDPROC, WS_EX_NOACTIVATE,
@@ -261,5 +262,8 @@ fn main() {
         windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(h);
         // Let the plugin's worker drain and log before exit.
         Sleep(1500);
+        if std::env::var_os("PANICBOX_TERMINATE").is_some() {
+            TerminateProcess(GetCurrentProcess(), 0);
+        }
     }
 }

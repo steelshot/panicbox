@@ -20,8 +20,8 @@
 //! loader lock held by a suspended thread. The plugin therefore starts `rundll32.exe "<plugin>",PanicboxDumper <pid>`
 //! once, which runs this module in a process of its own, and sends it requests through a shared memory block and
 //! named events. Shipping the helper inside the plugin means mod managers that deploy only `.asi` files still deploy
-//! it. Because the helper outlives the game, it also writes the run summary (and a report bundle after a crash) once
-//! the game has exited.
+//! it. Because the helper outlives the game, it also records the game's exit code and writes the run summary (and a
+//! report bundle after a crash) once the game has exited.
 
 use core::ffi::{CStr, c_char};
 use panicbox_shared::{DumpShared, dump_object_name};
@@ -29,9 +29,10 @@ use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_WRITE, GetLastError, H
 use windows_sys::Win32::Storage::FileSystem::{CREATE_ALWAYS, CreateFileW, DeleteFileW, FILE_ATTRIBUTE_NORMAL};
 use windows_sys::Win32::System::Diagnostics::Debug::{EXCEPTION_POINTERS, MINIDUMP_EXCEPTION_INFORMATION, MiniDumpWriteDump};
 use windows_sys::Win32::System::Memory::{FILE_MAP_ALL_ACCESS, MapViewOfFile, OpenFileMappingW};
+use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows_sys::Win32::System::Threading::{
-    EVENT_MODIFY_STATE, INFINITE, OpenEventW, OpenProcess, PROCESS_DUP_HANDLE, PROCESS_QUERY_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_VM_READ, SetEvent, WaitForMultipleObjects,
+    EVENT_MODIFY_STATE, GetExitCodeProcess, INFINITE, OpenEventW, OpenProcess, PROCESS_DUP_HANDLE, PROCESS_QUERY_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_VM_READ, SetEvent, WaitForMultipleObjects,
 };
 
 /// Host process of the helper. The plugin must never attach to it.
@@ -140,12 +141,35 @@ unsafe fn run(pid: u32) {
             s.err = err;
             SetEvent(done);
         }
+        let mut code = 0u32;
+        let proc_exit_code = (GetExitCodeProcess(proc, &mut code) != 0).then_some(code);
         CloseHandle(proc);
+        record_process_end(&dir, proc_exit_code, (*sh).clock_start);
         if let Err(e) = panicbox_report::after_exit(&dir) {
             let _ = std::fs::write(
                 panicbox_shared::out_dir(&dir).join(panicbox_shared::names::SUMMARY),
                 format!("Panicbox could not write the summary: {e}\r\n"),
             );
         }
+    }
+}
+
+/// Appends `process_end` to the event stream, now that the game has exited and closed it. The game may end without
+/// `DLL_PROCESS_DETACH` reaching the plugin (`TerminateProcess` on itself, or a fail-fast), so the exit code seen here
+/// is the only record of how such a run ended.
+fn record_process_end(dir: &std::path::Path, code: Option<u32>, clock_start: i64) {
+    use std::io::Write;
+    let Some(code) = code else { return };
+    let (mut now, mut freq) = (0i64, 0i64);
+    unsafe {
+        QueryPerformanceCounter(&mut now);
+        QueryPerformanceFrequency(&mut freq);
+    }
+    let t = ((now - clock_start) as f64 / freq.max(1) as f64).max(0.0);
+    let line =
+        format!("{{\"t\":{t:.3},\"ev\":\"process_end\",\"exit_code\":\"0x{code:08X}\",\"name\":\"{}\"}}\n", crate::exceptions::name(code));
+    let path = panicbox_shared::out_dir(dir).join(panicbox_shared::names::JSONL);
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(path) {
+        let _ = f.write_all(line.as_bytes());
     }
 }
