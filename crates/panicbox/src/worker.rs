@@ -54,7 +54,7 @@ fn header() {
             GetCurrentProcessId()
         );
         log!(
-            "Panicbox is for single-player games. Use in online games or with anti-cheat is unsupported, without warranty, and may get you banned."
+            "Panicbox is for single-player games. Anti-cheat and anti-tamper (DRM) may treat it as cheating or tampering; such use is unsupported, without warranty, and may get you banned."
         );
         let mut exe = [0u16; 1024];
         let l = GetModuleFileNameW(core::ptr::null_mut(), exe.as_mut_ptr(), 1024) as usize;

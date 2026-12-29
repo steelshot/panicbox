@@ -13,10 +13,11 @@ Panicbox attaches to any process that loads it and is not tied to any game. Some
 > [!WARNING]
 > **Single-player games only. Use at your own risk.**
 > Panicbox reads the game's memory, suspends its threads and, in the `dev` profile, can patch system functions and set
-> debug registers. Anti-cheat and anti-tamper systems may treat that as cheating. Using it with online or multiplayer
-> games, or any game protected by anti-cheat, is your choice and is unsupported: **you will likely be banned**, and
-> nobody involved in this project will help, compensate or take responsibility. Panicbox makes no attempt to hide from
-> or evade anti-cheat. It is provided without warranty of any kind; see [LICENSE](LICENSE).
+> debug registers. Anti-cheat and anti-tamper systems may treat that as cheating, or as tampering with the game or its
+> DRM. Using it with online or multiplayer games, or any game protected by anti-cheat, is your choice and is
+> unsupported: **you will likely be banned**, and nobody involved in this project will help, compensate or take
+> responsibility. Panicbox makes no attempt to hide from or evade anti-cheat or anti-tamper. It is provided without
+> warranty of any kind; see [LICENSE](LICENSE).
 
 ## Who it is for
 

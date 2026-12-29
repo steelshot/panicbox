@@ -39,7 +39,7 @@ use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
     PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
-use windows_sys::Win32::System::Threading::{GetCurrentProcessId, OpenThread, Sleep, THREAD_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::Threading::{GetCurrentProcessId, OpenThread, Sleep, THREAD_QUERY_INFORMATION};
 
 const RESPONSE_CAP: usize = 1 << 20;
 const COMMANDS: &[&str] = &["help", "status", "exceptions", "modules", "threads", "log [lines]", "mark [text]", "dump", "report", "config"];
@@ -213,7 +213,8 @@ fn handle<'a>(line: &str, out: &'a mut [u8]) -> &'a [u8] {
                 while ok != 0 && e.room() > RESERVE {
                     if te.th32OwnerProcessID == pid {
                         e.obj("").int("tid", te.th32ThreadID);
-                        let th = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, te.th32ThreadID);
+                        // The start address (ThreadQuerySetWin32StartAddress) needs the full query right, not the limited one.
+                        let th = OpenThread(THREAD_QUERY_INFORMATION, 0, te.th32ThreadID);
                         if !th.is_null() {
                             e.str("start", fmt_addr(thread_start(th))).str("name", thread_name(th));
                             CloseHandle(th);

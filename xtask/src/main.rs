@@ -367,6 +367,14 @@ fn check_live(cli: &Path, pid: u32, failures: &mut Vec<String>) {
         Ok(Ok(v)) if v["exe"] == "harness.exe" => {}
         other => failures.push(format!("panicbox live status: {other:?}")),
     }
+    let out = Command::new(cli).args(["live", "--pid", &pid.to_string(), "threads"]).output();
+    match out.map(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout)) {
+        Ok(Ok(v))
+            if v["threads"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|t| t["start"].as_str().is_some_and(|s| s.starts_with("harness.exe+")))) => {}
+        other => failures.push(format!("panicbox live threads: no thread start in harness.exe: {other:?}")),
+    }
     let out = Command::new(cli).args(["live", "--pid", &pid.to_string(), "mark", "xtask"]).output();
     match out.map(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout)) {
         Ok(Ok(v)) if v["ok"] == true => {}

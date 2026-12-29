@@ -114,4 +114,4 @@ Every new dependency must have a licence accepted in `.github/about.toml`, or pa
 - Workflows: per-job least-privilege `permissions`, actions pinned by full SHA with a version comment, `persist-credentials:
   false` on checkout, tool versions tracked by Renovate via `# renovate:` comments. CI lints them with actionlint and
   zizmor.
-- Single-player games only: do not add anything that hides from or evades anti-cheat.
+- Single-player games only: do not add anything that hides from or evades anti-cheat or anti-tamper (DRM).
