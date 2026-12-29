@@ -926,7 +926,7 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 
 [[package]]
 name = "panicbox"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "iced-x86",
  "panicbox-build",
@@ -938,14 +938,14 @@ dependencies = [
 
 [[package]]
 name = "panicbox-build"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "embed-resource",
 ]
 
 [[package]]
 name = "panicbox-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "framehop",
@@ -964,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "panicbox-harness"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "panicbox-sdk",
  "windows-sys 0.101.0",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "panicbox-report"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "panicbox-shared",
  "serde_json",
@@ -981,11 +981,11 @@ dependencies = [
 
 [[package]]
 name = "panicbox-sdk"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "panicbox-shared"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "parking_lot"
@@ -1898,7 +1898,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cbindgen",
  "jsonschema",
