@@ -30,7 +30,7 @@ use minidump::{
     MinidumpThreadList, Module,
 };
 use object::{Object, ObjectSection, SectionKind};
-use pdb::FallibleIterator;
+use pdb2::FallibleIterator;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::ops::Range;
@@ -131,7 +131,7 @@ fn load_pe(path: &Path, mi: &mut ModInfo) -> bool {
 /// Public symbols and procedures of a PDB whose GUID matches the module's CodeView record.
 fn load_pdb(path: &Path, want: &str) -> Result<Vec<(u64, u64, String)>, String> {
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    let mut pdb = pdb::PDB::open(file).map_err(|e| e.to_string())?;
+    let mut pdb = pdb2::PDB::open(file).map_err(|e| e.to_string())?;
     let info = pdb.pdb_information().map_err(|e| e.to_string())?;
     let guid = info.guid.to_string().to_ascii_uppercase();
     if !want.is_empty() && guid != want {
@@ -142,7 +142,7 @@ fn load_pdb(path: &Path, want: &str) -> Result<Vec<(u64, u64, String)>, String> 
     let globals = pdb.global_symbols().map_err(|e| e.to_string())?;
     let mut it = globals.iter();
     while let Ok(Some(sym)) = it.next() {
-        if let Ok(pdb::SymbolData::Public(p)) = sym.parse()
+        if let Ok(pdb2::SymbolData::Public(p)) = sym.parse()
             && p.function
             && let Some(rva) = p.offset.to_rva(&map)
         {
@@ -155,7 +155,7 @@ fn load_pdb(path: &Path, want: &str) -> Result<Vec<(u64, u64, String)>, String> 
         let Ok(Some(mi)) = pdb.module_info(&m) else { continue };
         let Ok(mut syms) = mi.symbols() else { continue };
         while let Ok(Some(sym)) = syms.next() {
-            if let Ok(pdb::SymbolData::Procedure(p)) = sym.parse()
+            if let Ok(pdb2::SymbolData::Procedure(p)) = sym.parse()
                 && let Some(rva) = p.offset.to_rva(&map)
             {
                 out.push((u64::from(rva.0), u64::from(p.len), p.name.to_string().into_owned()));
