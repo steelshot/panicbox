@@ -1,0 +1,2 @@
+# Windows runners default to core.autocrlf=true; generated and checked files must stay LF.
+* text=auto eol=lf

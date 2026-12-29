@@ -1,0 +1,11 @@
+self-hosted-runner:
+  # GitHub-hosted, but newer than actionlint 1.7.12's built-in label list.
+  labels: [ubuntu-26.04]
+paths:
+  .github/workflows/ci.yml:
+    ignore:
+      # actionlint 1.7.12 predates GitHub's self-repository action syntax.
+      - 'specifying action "\$/\.github/actions/setup-windows" in invalid format because ref is missing'
+  .github/workflows/release.yml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/setup-windows" in invalid format because ref is missing'

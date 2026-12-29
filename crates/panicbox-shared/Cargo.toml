@@ -1,0 +1,9 @@
+[package]
+name = "panicbox-shared"
+description = "Types shared between the Panicbox plugin and its out-of-process dump writer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
