@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Rusty's Panic Box flight recorder, standalone on a transparent background.
+  The <symbol id="recorder"> block is copied verbatim into icon.svg, banner.svg and banner-nexus.svg; keep the copies identical.
+  The label plate is blank in the symbol; each file adds its own label text on top.
+  Label text uses Impact, falling back to the listed alternatives on machines without it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="500" height="320" viewBox="0 0 500 320">
+  <style>
+    .title { font-family: Impact, "Anton", "Oswald", "Arial Narrow", sans-serif; }
+  </style>
+  <defs>
+    <!-- recorder:begin -->
+    <symbol id="recorder" viewBox="0 0 500 320" width="500" height="320" overflow="visible">
+      <linearGradient id="recorderBody" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f7a058"/>
+        <stop offset="0.18" stop-color="#ee8038"/>
+        <stop offset="0.7" stop-color="#dd6226"/>
+        <stop offset="1" stop-color="#b9481a"/>
+      </linearGradient>
+      <linearGradient id="recorderFace" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#f28a40"/>
+        <stop offset="1" stop-color="#d85f24"/>
+      </linearGradient>
+      <linearGradient id="recorderLabel" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f3e8d2"/>
+        <stop offset="1" stop-color="#e4d4b6"/>
+      </linearGradient>
+
+      <!-- lens, behind the body on the left end -->
+      <circle cx="44" cy="196" r="38" fill="#1f1919"/>
+      <circle cx="44" cy="196" r="27" fill="#353030"/>
+      <circle cx="44" cy="196" r="16" fill="#1a1515"/>
+      <circle cx="36" cy="186" r="6" fill="#6a6060" opacity="0.6"/>
+
+      <!-- base slab -->
+      <path fill="#a9431a" d="M16 250 L48 276 L48 312 L16 286 Z"/>
+      <path fill="#c4501e" d="M48 276 L496 248 L496 282 L48 312 Z"/>
+      <path fill="#ea7430" d="M16 250 L466 224 L496 248 L48 276 Z"/>
+      <path fill="#f6a462" opacity="0.7" d="M16 250 L466 224 L470 228 L22 254 Z"/>
+
+      <!-- cylindrical body -->
+      <rect x="60" y="88" width="330" height="172" rx="44" fill="url(#recorderBody)"/>
+      <rect x="76" y="96" width="296" height="14" rx="7" fill="#fbc287" opacity="0.55"/>
+      <path fill="#a3401a" opacity="0.45" d="M60 214 Q60 260 104 260 L390 260 L390 236 L76 236 Q60 236 60 214 Z"/>
+
+      <!-- label plate (text is added per use) -->
+      <rect x="92" y="118" width="262" height="110" rx="4" fill="url(#recorderLabel)"/>
+      <rect x="92" y="118" width="262" height="110" rx="4" fill="none" stroke="#b89f7c" stroke-width="2"/>
+      <line x1="104" y1="133" x2="342" y2="133" stroke="#2b1d1a" stroke-width="2"/>
+
+      <!-- housing -->
+      <path fill="#c4501e" d="M450 58 L482 30 L488 226 L452 252 Z"/>
+      <path fill="url(#recorderFace)" d="M368 72 L450 58 L452 252 L376 264 Z"/>
+      <path fill="#f6a866" d="M368 72 L398 42 L482 30 L450 58 Z"/>
+      <rect x="388" y="122" width="48" height="32" rx="3" fill="#24160f" transform="rotate(-6 412 138)"/>
+      <ellipse cx="412" cy="138" rx="12" ry="5" fill="#e8a040" transform="rotate(-6 412 138)"/>
+      <ellipse cx="412" cy="138" rx="5" ry="2" fill="#fff0c0" transform="rotate(-6 412 138)"/>
+
+      <!-- screws -->
+      <g fill="#6b2d15">
+        <circle cx="378" cy="82" r="3.2"/><circle cx="440" cy="72" r="3.2"/><circle cx="442" cy="240" r="3.2"/>
+        <circle cx="384" cy="250" r="3.2"/><circle cx="410" cy="44" r="3.2"/><circle cx="470" cy="38" r="3.2"/>
+        <circle cx="66" cy="292" r="3.2"/><circle cx="270" cy="282" r="3.2"/><circle cx="478" cy="270" r="3.2"/>
+      </g>
+    </symbol>
+    <!-- recorder:end -->
+  </defs>
+
+  <use href="#recorder" xlink:href="#recorder"/>
+  <g class="title" text-anchor="middle">
+    <text x="223" y="180" font-size="32" fill="#2b1d1a">FLIGHT RECORDER</text>
+    <text x="223" y="214" font-size="32" fill="#a3381d">DO NOT PANIC</text>
+  </g>
+</svg>

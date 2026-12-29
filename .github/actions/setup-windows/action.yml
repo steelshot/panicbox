@@ -1,0 +1,17 @@
+name: Set up Windows GNU Rust
+description: Use the native Windows GNU Rust toolchain and the runner's 64-bit MinGW
+runs:
+  using: composite
+  steps:
+    - name: Set up the toolchain
+      shell: pwsh
+      run: |
+        $toolchain = 'stable-x86_64-pc-windows-gnu'
+        rustup toolchain install $toolchain --profile minimal --component rustfmt,clippy
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        $target = gcc -dumpmachine
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if ($target -ne 'x86_64-w64-mingw32') { throw "Expected 64-bit MinGW GCC, got '$target'" }
+
+        rustup override set $toolchain

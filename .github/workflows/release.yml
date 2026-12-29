@@ -1,0 +1,270 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release Please
+    if: github.ref == 'refs/heads/main' && vars.RELEASE_APP_CLIENT_ID != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions: {}
+    environment:
+      name: release
+      deployment: false
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - name: Get a GitHub App token
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Open a release PR or draft a release
+        id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  build:
+    name: Build Windows binaries
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=crate depName=cargo-about
+      CARGO_ABOUT_VERSION: 0.9.3
+    steps:
+      # Release Please reports whichever release PR has been merged, which may be older than the commit that triggered
+      # this run, so the build uses the reported commit after checking that it is on main.
+      - name: Check the release commit SHA
+        env:
+          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+        run: |
+          if ($env:RELEASE_SHA -cnotmatch '^[0-9a-f]{40}$') { throw 'Missing or invalid release commit SHA' }
+      - name: Check out the release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the release commit to be on main
+        env:
+          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+        run: |
+          git merge-base --is-ancestor $env:RELEASE_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "The release commit $env:RELEASE_SHA is not on main" }
+      - uses: $/.github/actions/setup-windows
+      - name: Install cargo-about
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-about@${{ env.CARGO_ABOUT_VERSION }}
+      - name: Build and verify the distribution
+        run: cargo xtask harness
+      - name: Package the ZIPs and checksums
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+        run: |
+          $source = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:RELEASE_SHA"
+          .\.github\scripts\package-release.ps1 -Version $env:VERSION -SourceUrl $source
+      - name: Stage release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-release
+          path: |
+            target/release-package/*.zip
+            target/release-package/*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish GitHub release
+    needs: [release-please, build]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    # Holds VIRUSTOTAL_API_KEY, so the key is only available to runs on main.
+    environment:
+      name: release
+      deployment: false
+    steps:
+      - name: Download the checked distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-release
+      # VirusTotal links use the file hash, so they always show the latest analysis. Scanning is skipped without an API
+      # key, and a failed or stalled upload leaves the links out rather than blocking the release.
+      - name: Scan the ZIPs on VirusTotal
+        id: virustotal
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        env:
+          VT_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          if [[ -z "$VT_API_KEY" ]]; then echo 'No VirusTotal API key; skipping the scan.'; exit 0; fi
+          badges=()
+          # Each entry is the alt text, the shields.io badge message (with "-" doubled and "_" for spaces) and the ZIP.
+          for entry in "plugin|plugin|Panicbox-$VERSION-windows-x64.zip" "command-line tool|command--line_tool|Panicbox-CLI-$VERSION-windows-x64.zip"; do
+            IFS='|' read -r label message zip <<< "$entry"
+            if ! curl --fail --silent --show-error --retry 3 --connect-timeout 15 --max-time 90 --output /dev/null \
+                --header "x-apikey: $VT_API_KEY" --form "file=@$zip" https://www.virustotal.com/api/v3/files; then
+              echo "::warning::VirusTotal upload failed for $zip; the release notes will not link the scans."
+              exit 0
+            fi
+            badge="https://img.shields.io/badge/VirusTotal-$message-394EFF?logo=virustotal&logoColor=white"
+            badges+=("[![VirusTotal: $label]($badge)](https://www.virustotal.com/gui/file/$(sha256sum "$zip" | cut -d' ' -f1))")
+          done
+          echo "badges=${badges[0]} ${badges[1]}" >> "$GITHUB_OUTPUT"
+      - name: Attach assets and publish the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+          RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+          VIRUSTOTAL: ${{ steps.virustotal.outputs.badges }}
+        run: |
+          [[ "$TAG" == "v$VERSION" ]]
+          zips=("Panicbox-$VERSION-windows-x64.zip" "Panicbox-CLI-$VERSION-windows-x64.zip")
+          for zip in "${zips[@]}"; do sha256sum --check "$zip.sha256"; done
+          release="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish --jq '"\(.isDraft) \(.targetCommitish)"')"
+          read -r is_draft commit <<< "$release"
+          [[ "$commit" == "$RELEASE_SHA" ]]
+          # A re-run after the release went public (releases are immutable) only checks that it has these exact assets.
+          if [[ "$is_draft" != true ]]; then
+            for zip in "${zips[@]}"; do
+              published="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$zip\") | .digest")"
+              [[ "$published" == "sha256:$(sha256sum "$zip" | cut -d' ' -f1)" ]]
+            done
+            echo "$TAG is already published with these assets."
+            exit 0
+          fi
+          for zip in "${zips[@]}"; do gh release upload "$TAG" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" --clobber; done
+          # A re-run keeps the existing footer.
+          notes="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body)"
+          if [[ -n "$VIRUSTOTAL" && "$notes" != *'virustotal.com/gui/file/'* ]]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$notes"$'\n\n---\n\n'"$VIRUSTOTAL"
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+  # The plugin and the command-line tool upload in separate jobs, so re-running a failed upload never repeats the other.
+  # Uploads add versions to existing Nexus files, so the mirror stays off until the first files are uploaded by hand.
+  nexus-plugin:
+    name: Mirror the plugin to Nexus Mods
+    needs: [release-please, publish]
+    if: vars.NEXUSMODS_MOD_ID != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: nexus
+      deployment: false
+    steps:
+      - name: Download the published distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-release
+      - name: Verify the checksum
+        shell: bash
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: sha256sum --check "Panicbox-$VERSION-windows-x64.zip.sha256"
+      # Nexus changelogs are plain text, so the Release Please notes become "Section: entry" lines without links or
+      # emphasis.
+      - name: Convert the release notes
+        id: notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          notes="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body |
+            sed -E -e 's/ \(\[[^]]*\]\([^)]*\)\)//g' -e 's/\[([^]]*)\]\([^)]*\)/\1/g' -e 's/\*\*//g' |
+            awk '/^### / { section = substr($0, 5); next } /^\* / { print section ": " substr($0, 3) }')"
+          {
+            echo 'changelog<<EOF'
+            if [[ -n "$notes" ]]; then echo "$notes"; fi
+            echo "Release notes: $url"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - name: Upload the plugin to Nexus Mods
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUSMODS_FILE_ID }}
+          filename: Panicbox-${{ needs.release-please.outputs.version }}-windows-x64.zip
+          version: ${{ needs.release-please.outputs.version }}
+          display_name: Rusty's Panic Box
+          description: >-
+            The plugin. Put Panicbox.asi in the folder your ASI loader loads plugins from; Panicbox.ini appears next to
+            it, and logs, the session summary and crash reports go into the Panicbox folder. This is the only file the
+            game needs.
+          category: main
+          archive_existing_version: true
+          primary_mod_manager_download: true
+          update_mod_version: true
+          mod_id: ${{ vars.NEXUSMODS_MOD_ID }}
+          changelog: ${{ steps.notes.outputs.changelog }}
+
+  nexus-cli:
+    name: Mirror the command-line tool to Nexus Mods
+    needs: [release-please, publish]
+    if: vars.NEXUSMODS_MOD_ID != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: nexus
+      deployment: false
+    steps:
+      - name: Download the published distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-release
+      - name: Verify the checksum
+        shell: bash
+        env:
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: sha256sum --check "Panicbox-CLI-$VERSION-windows-x64.zip.sha256"
+      - name: Upload the command-line tool to Nexus Mods
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_id: ${{ vars.NEXUSMODS_CLI_FILE_ID }}
+          filename: Panicbox-CLI-${{ needs.release-please.outputs.version }}-windows-x64.zip
+          version: ${{ needs.release-please.outputs.version }}
+          display_name: Rusty's Panic Box CLI
+          description: >-
+            Optional command-line tool (panicbox.exe). Rebuilds summaries and reports, analyses minidumps, queries
+            a running game live and serves an MCP server for AI tools. The game does not need it; extract it anywhere.
+          category: optional
+          archive_existing_version: true
+          allow_mod_manager_download: false

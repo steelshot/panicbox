@@ -1,0 +1,463 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/steelshot/panicbox/main/docs/events.schema.json",
+  "title": "Event stream (`events.jsonl`)",
+  "description": "Panicbox writes one JSON object per line to `Panicbox\\events.jsonl` next to the plugin; the previous run is kept as `events.prev.jsonl`. The summary, suspect ranking and report bundle are built from this file, and other tools can read it the same way. This schema describes one line; the event is selected by `ev`.\n\n## Conventions\n\n- Every event has `t` (seconds since the plugin loaded, three decimals), `tid` (the thread that wrote it) and `ev` (the event name). The fields below come after those.\n- Addresses are strings: `module+0xOFFSET`, `anon@BASE+0xOFFSET` for private memory (hook trampolines, generated code), or `0x...` when nothing is mapped there. Raw 64-bit values are upper-case hex strings (`\"0x7FF6...\"`) so they survive readers that parse numbers as doubles.\n- Stacks (`stack`, `scan`, `caller`, `chain`, `loader`) are arrays of address strings, innermost first. `caller` starts at the first frame outside Panicbox; in the SDK events (`hook`, `breadcrumb`, `bundle_file`) it is instead the name of the module that called the SDK.\n- Durations and percentages are numbers with three decimals, or `null` if the value was not finite.\n- Optional fields are omitted when they do not apply.\n- Readers should ignore unknown fields and events; new ones may be added in any release. The schema therefore allows additional properties everywhere, and a line with an unknown `ev` only has to have the common fields. A line that would not fit the plugin's fixed buffer is replaced by `{\"t\":…,\"ev\":\"truncated\"}`, which has no `tid`, rather than written incomplete.\n- `system` is true for modules under the Windows directory.",
+  "x-groups": [
+    { "id": "run", "title": "Run" },
+    { "id": "modules", "title": "Modules and windows" },
+    { "id": "exceptions", "title": "Exceptions and crashes" },
+    { "id": "hangs", "title": "Hangs, samples and markers" },
+    { "id": "dumps", "title": "Dumps and reports" },
+    { "id": "integrity", "title": "Code integrity (`dev`)" },
+    { "id": "watched", "title": "Watched calls and watchpoints (`dev`, opt-in)" },
+    { "id": "sdk", "title": "Mods (SDK)" }
+  ],
+  "type": "object",
+  "required": ["t", "ev"],
+  "properties": {
+    "t": { "type": "number", "minimum": 0, "description": "Seconds since the plugin loaded, three decimals." },
+    "tid": { "type": "integer", "minimum": 0, "description": "Thread that wrote the event. Absent only on `truncated`." },
+    "ev": { "type": "string", "minLength": 1, "description": "Event name." }
+  },
+  "allOf": [
+    { "if": { "properties": { "ev": { "const": "start" } } }, "then": { "$ref": "#/$defs/start" } },
+    { "if": { "properties": { "ev": { "const": "exit" } } }, "then": { "$ref": "#/$defs/exit" } },
+    { "if": { "properties": { "ev": { "const": "truncated" } } }, "then": { "$ref": "#/$defs/truncated" }, "else": { "required": ["tid"] } },
+    { "if": { "properties": { "ev": { "const": "module" } } }, "then": { "$ref": "#/$defs/module" } },
+    { "if": { "properties": { "ev": { "const": "window" } } }, "then": { "$ref": "#/$defs/window" } },
+    { "if": { "properties": { "ev": { "const": "wndproc_changed" } } }, "then": { "$ref": "#/$defs/wndproc_changed" } },
+    { "if": { "properties": { "ev": { "const": "exception" } } }, "then": { "$ref": "#/$defs/exception" } },
+    { "if": { "properties": { "ev": { "const": "crash" } } }, "then": { "$ref": "#/$defs/crash" } },
+    { "if": { "properties": { "ev": { "const": "exception_counts" } } }, "then": { "$ref": "#/$defs/exception_counts" } },
+    { "if": { "properties": { "ev": { "const": "uef_replaced" } } }, "then": { "$ref": "#/$defs/uef_replaced" } },
+    { "if": { "properties": { "ev": { "const": "hang_start" } } }, "then": { "$ref": "#/$defs/hang_start" } },
+    { "if": { "properties": { "ev": { "const": "hang_end" } } }, "then": { "$ref": "#/$defs/hang_end" } },
+    { "if": { "properties": { "ev": { "const": "sample" } } }, "then": { "$ref": "#/$defs/sample" } },
+    { "if": { "properties": { "ev": { "const": "mark" } } }, "then": { "$ref": "#/$defs/mark" } },
+    { "if": { "properties": { "ev": { "const": "threads" } } }, "then": { "$ref": "#/$defs/threads" } },
+    { "if": { "properties": { "ev": { "const": "dump" } } }, "then": { "$ref": "#/$defs/dump" } },
+    { "if": { "properties": { "ev": { "const": "report_request" } } }, "then": { "$ref": "#/$defs/report_request" } },
+    { "if": { "properties": { "ev": { "const": "report" } } }, "then": { "$ref": "#/$defs/report" } },
+    { "if": { "properties": { "ev": { "const": "patch" } } }, "then": { "$ref": "#/$defs/patch" } },
+    { "if": { "properties": { "ev": { "const": "iat" } } }, "then": { "$ref": "#/$defs/iat" } },
+    { "if": { "properties": { "ev": { "const": "protect" } } }, "then": { "$ref": "#/$defs/protect" } },
+    { "if": { "properties": { "ev": { "const": "exec_alloc" } } }, "then": { "$ref": "#/$defs/exec_alloc" } },
+    { "if": { "properties": { "ev": { "const": "wndproc_set" } } }, "then": { "$ref": "#/$defs/wndproc_set" } },
+    { "if": { "properties": { "ev": { "const": "uef_set" } } }, "then": { "$ref": "#/$defs/uef_set" } },
+    { "if": { "properties": { "ev": { "const": "veh_add" } } }, "then": { "$ref": "#/$defs/veh_add" } },
+    { "if": { "properties": { "ev": { "const": "watch_hit" } } }, "then": { "$ref": "#/$defs/watch_hit" } },
+    { "if": { "properties": { "ev": { "const": "hook" } } }, "then": { "$ref": "#/$defs/hook" } },
+    { "if": { "properties": { "ev": { "const": "breadcrumb" } } }, "then": { "$ref": "#/$defs/breadcrumb" } },
+    { "if": { "properties": { "ev": { "const": "context" } } }, "then": { "$ref": "#/$defs/context" } },
+    { "if": { "properties": { "ev": { "const": "bundle_file" } } }, "then": { "$ref": "#/$defs/bundle_file" } }
+  ],
+  "$defs": {
+    "address": {
+      "description": "Code or data address: `module+0xOFFSET`, `anon@BASE+0xOFFSET` for private memory, or `0x...` when nothing is mapped there (`0x0` for null).",
+      "type": "string",
+      "pattern": "^(?:0x[0-9A-F]+|anon@[0-9A-F]+\\+0x[0-9A-F]+|.+\\+0x[0-9A-F]+)$"
+    },
+    "hex": {
+      "description": "Raw 64-bit value as an upper-case hex string, so it survives readers that parse numbers as doubles.",
+      "type": "string",
+      "pattern": "^0x[0-9A-F]+$"
+    },
+    "stack": { "description": "Address strings, innermost frame first.", "type": "array", "items": { "$ref": "#/$defs/address" } },
+    "count": { "type": "integer", "minimum": 0 },
+    "real": { "description": "Number with three decimals; `null` if the value was not finite.", "type": ["number", "null"] },
+    "exceptionDetail": {
+      "type": "object",
+      "required": ["serial", "code", "name", "at", "site", "module", "system", "thread_start", "thread_name"],
+      "properties": {
+        "serial": { "$ref": "#/$defs/count", "description": "Distinct-site number; 0 for `crash`." },
+        "code": { "$ref": "#/$defs/hex" },
+        "name": { "type": "string", "description": "Readable exception name; empty when unknown." },
+        "at": { "$ref": "#/$defs/address", "description": "The faulting instruction." },
+        "site": {
+          "$ref": "#/$defs/address",
+          "description": "Where the exception was raised: the throwing module's frame for exceptions raised through `RaiseException`, otherwise `at`."
+        },
+        "module": { "type": "string", "description": "Module containing `site`; empty when unknown." },
+        "system": { "type": "boolean" },
+        "access": {
+          "enum": ["read", "write", "execute", "?"],
+          "description": "Access violations and in-page errors only: the kind of access."
+        },
+        "target": { "$ref": "#/$defs/hex", "description": "The address accessed; with `access`." },
+        "null_call": { "const": true, "description": "Present (and true) only for a call through a null or low pointer." },
+        "thrower": { "$ref": "#/$defs/address", "description": "The image that threw an MSVC C++ exception." },
+        "thread_start": { "$ref": "#/$defs/address", "description": "Start address of the thread." },
+        "thread_name": { "type": "string", "description": "Thread description; empty if none." },
+        "stack": { "$ref": "#/$defs/stack", "description": "Omitted for stack overflows." },
+        "scan": {
+          "$ref": "#/$defs/stack",
+          "description": "Code addresses found by scanning the stack, for when unwinding is cut short; omitted with `stack`."
+        }
+      },
+      "dependentRequired": { "access": ["target"], "target": ["access"], "stack": ["scan"], "scan": ["stack"] }
+    },
+    "siteCounts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "name", "site", "module", "system", "count", "delta"],
+        "properties": {
+          "code": { "$ref": "#/$defs/hex" },
+          "name": { "type": "string" },
+          "site": { "$ref": "#/$defs/address" },
+          "module": { "type": "string" },
+          "system": { "type": "boolean" },
+          "count": { "$ref": "#/$defs/count", "description": "Cumulative count for the site." },
+          "delta": { "$ref": "#/$defs/count", "description": "Increase since the previous `exception_counts`." }
+        }
+      }
+    },
+    "truncated": {
+      "x-group": "run",
+      "description": "Replaces an event that would not fit the plugin's fixed buffer, rather than writing it incomplete. Has only `t` and `ev`, no `tid`.",
+      "type": "object"
+    },
+    "start": {
+      "x-group": "run",
+      "description": "First event of a run.",
+      "type": "object",
+      "required": ["version", "local_time", "pid", "exe", "exe_name", "exe_version", "os", "wine", "profile", "game_profile"],
+      "properties": {
+        "version": { "type": "string" },
+        "local_time": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$" },
+        "pid": { "$ref": "#/$defs/count" },
+        "exe": { "type": "string" },
+        "exe_name": { "type": "string" },
+        "exe_version": { "type": "string" },
+        "os": { "type": "string" },
+        "wine": { "type": "string", "description": "Empty outside Wine/Proton." },
+        "profile": { "enum": ["dev", "user"] },
+        "game_profile": { "type": "string", "description": "Empty when no built-in game profile applies." }
+      }
+    },
+    "exit": {
+      "x-group": "run",
+      "description": "Plugin detach. Missing if the process was killed.",
+      "type": "object",
+      "required": ["reason", "exceptions", "sites", "hangs", "longest_hang_ms", "crashed"],
+      "properties": {
+        "reason": {
+          "enum": ["process_exit", "unload"],
+          "description": "`process_exit` when the process is exiting, `unload` when the plugin was unloaded (`FreeLibrary`)."
+        },
+        "exceptions": { "$ref": "#/$defs/count", "description": "Exceptions seen in total." },
+        "sites": { "$ref": "#/$defs/count", "description": "Distinct exception sites." },
+        "hangs": { "$ref": "#/$defs/count", "description": "Hangs detected." },
+        "longest_hang_ms": { "$ref": "#/$defs/real" },
+        "crashed": { "type": "boolean", "description": "An unhandled exception was reported." }
+      }
+    },
+    "module": {
+      "x-group": "modules",
+      "description": "Modules present at start, then each load and unload. `unload` has only `action`, `path`, `name` and `base`.",
+      "type": "object",
+      "required": ["action", "path", "name", "base"],
+      "properties": {
+        "action": { "enum": ["initial", "load", "unload"], "description": "`initial` for the modules present at start." },
+        "path": { "type": "string" },
+        "name": { "type": "string" },
+        "base": { "$ref": "#/$defs/hex" },
+        "size": { "$ref": "#/$defs/count", "description": "Not on `unload`." },
+        "version": { "type": "string", "description": "Not on `unload`." },
+        "system": { "type": "boolean", "description": "Not on `unload`." },
+        "loader": {
+          "$ref": "#/$defs/stack",
+          "description": "The stack that loaded the module; on `load` only, when a caller outside system DLLs was found."
+        }
+      },
+      "if": { "properties": { "action": { "enum": ["initial", "load"] } } },
+      "then": { "required": ["size", "version", "system"] }
+    },
+    "window": {
+      "x-group": "modules",
+      "description": "A new visible top-level window, or the one chosen as the main window.",
+      "type": "object",
+      "required": ["what", "hwnd", "class", "title", "tid", "wndproc"],
+      "properties": {
+        "what": { "enum": ["new", "main"], "description": "`new` for a newly seen window, `main` for the one chosen as the main window." },
+        "hwnd": { "$ref": "#/$defs/hex" },
+        "class": { "type": "string" },
+        "title": { "type": "string" },
+        "tid": {
+          "$ref": "#/$defs/count",
+          "description": "The window's thread. It repeats the common key, so the line has `tid` twice; readers that keep the last duplicate see the window's thread."
+        },
+        "wndproc": { "$ref": "#/$defs/address" }
+      }
+    },
+    "wndproc_changed": {
+      "x-group": "modules",
+      "description": "The main window's procedure was replaced (subclassing).",
+      "type": "object",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/$defs/address" },
+        "to": { "$ref": "#/$defs/address", "description": "The new procedure, usually the subclassing module." }
+      }
+    },
+    "exception": { "$ref": "#/$defs/exceptionDetail", "x-group": "exceptions", "description": "First occurrence of an exception site." },
+    "crash": {
+      "$ref": "#/$defs/exceptionDetail",
+      "x-group": "exceptions",
+      "description": "Unhandled exception: the process is about to end. `serial` is 0, and `stack` and `scan` are omitted for a stack overflow."
+    },
+    "exception_counts": {
+      "x-group": "exceptions",
+      "description": "Periodically, for the sites seen since the previous one: `count` is cumulative, `delta` the increase.",
+      "type": "object",
+      "required": ["total", "sites_total", "sites"],
+      "properties": {
+        "total": { "$ref": "#/$defs/count", "description": "Exceptions seen in total." },
+        "sites_total": { "$ref": "#/$defs/count", "description": "Distinct exception sites." },
+        "sites": { "$ref": "#/$defs/siteCounts", "description": "Sites whose count changed since the previous event, most active first." }
+      }
+    },
+    "uef_replaced": {
+      "x-group": "exceptions",
+      "description": "Something replaced Panicbox's unhandled-exception filter (Panicbox re-installs it and chains to the replacement).",
+      "type": "object",
+      "required": ["by"],
+      "properties": {
+        "by": { "$ref": "#/$defs/address", "description": "The filter that replaced it." }
+      }
+    },
+    "hang_start": {
+      "x-group": "hangs",
+      "description": "The main window stopped answering.",
+      "type": "object",
+      "required": ["thread", "ms"],
+      "properties": {
+        "thread": { "$ref": "#/$defs/count", "description": "The window thread." },
+        "ms": { "$ref": "#/$defs/real", "description": "Time since the window last answered." }
+      }
+    },
+    "hang_end": { "$ref": "#/$defs/hang_start", "x-group": "hangs", "description": "It answered again; `ms` is the total stall." },
+    "sample": {
+      "x-group": "hangs",
+      "description": "A stack sample of the window thread.",
+      "type": "object",
+      "required": ["kind", "thread", "elapsed_ms", "stack"],
+      "properties": {
+        "kind": { "enum": ["hang", "mark"], "description": "`hang` during a hang, `mark` for a marker." },
+        "thread": { "$ref": "#/$defs/count" },
+        "elapsed_ms": { "$ref": "#/$defs/real", "description": "Time into the hang; 0 for a marker." },
+        "stack": { "$ref": "#/$defs/stack" }
+      }
+    },
+    "mark": {
+      "x-group": "hangs",
+      "description": "The marker hotkey or a live `mark` command: `n` for the hotkey, or `source` and `text` for live marks.",
+      "type": "object",
+      "properties": {
+        "n": { "type": "integer", "minimum": 1, "description": "Marker hotkey press number." },
+        "source": { "const": "live" },
+        "text": { "type": "string", "description": "The live mark's text." }
+      },
+      "anyOf": [{ "required": ["n"] }, { "required": ["source", "text"] }]
+    },
+    "threads": {
+      "x-group": "hangs",
+      "description": "Periodic thread report.",
+      "type": "object",
+      "required": ["alive", "cpu_pct", "interval_s", "forced", "by_module"],
+      "properties": {
+        "alive": { "$ref": "#/$defs/count" },
+        "cpu_pct": { "$ref": "#/$defs/real", "description": "CPU use as a percentage of one core." },
+        "interval_s": { "$ref": "#/$defs/real", "description": "Length of the interval measured." },
+        "forced": { "type": "boolean", "description": "Requested by a marker rather than the interval." },
+        "by_module": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["module", "cpu_pct", "threads"],
+            "properties": { "module": { "type": "string" }, "cpu_pct": { "$ref": "#/$defs/real" }, "threads": { "$ref": "#/$defs/count" } }
+          },
+          "description": "Threads grouped by the module of their start address, busiest first."
+        }
+      }
+    },
+    "dump": {
+      "x-group": "dumps",
+      "description": "The helper wrote (or failed to write) a minidump.",
+      "type": "object",
+      "required": ["tag", "path", "ok", "ms"],
+      "properties": {
+        "tag": { "type": "string", "description": "What the dump is for, such as `unhandled`, `hang` or `firstchance1_C0000005`." },
+        "path": { "type": "string" },
+        "ok": { "type": "boolean" },
+        "ms": { "$ref": "#/$defs/real", "description": "Time taken." }
+      }
+    },
+    "report_request": {
+      "x-group": "dumps",
+      "description": "A report bundle was requested (hotkey or live query).",
+      "type": "object",
+      "required": ["why"],
+      "properties": { "why": { "enum": ["hotkey", "live"] } }
+    },
+    "report": {
+      "x-group": "dumps",
+      "description": "The helper finished the bundle.",
+      "type": "object",
+      "required": ["path", "ok"],
+      "properties": {
+        "path": { "type": "string", "description": "Empty when the bundle failed." },
+        "ok": { "type": "boolean" }
+      }
+    },
+    "patch": {
+      "x-group": "integrity",
+      "description": "Code differs from its snapshot or disk image.",
+      "type": "object",
+      "required": ["module", "offset", "len", "restored", "chain", "owner"],
+      "properties": {
+        "module": { "type": "string" },
+        "offset": { "$ref": "#/$defs/hex", "description": "Offset of the change in the module." },
+        "len": { "$ref": "#/$defs/count", "description": "Bytes changed." },
+        "restored": { "type": "boolean" },
+        "chain": { "$ref": "#/$defs/stack", "description": "Follows the jumps from the patched code." },
+        "owner": { "type": "string", "description": "Last named module in `chain`; empty if none." },
+        "registered_owner": { "type": "string", "description": "From a mod's SDK `register_hook`." },
+        "registered_purpose": { "type": "string", "description": "From a mod's SDK `register_hook`." }
+      },
+      "dependentRequired": { "registered_owner": ["registered_purpose"], "registered_purpose": ["registered_owner"] }
+    },
+    "iat": {
+      "x-group": "integrity",
+      "description": "An import of the game exe resolves outside system DLLs.",
+      "type": "object",
+      "required": ["dll", "function", "target", "changed"],
+      "properties": {
+        "dll": { "type": "string" },
+        "function": { "type": "string", "description": "Import name, `#ordinal`, or `?`." },
+        "target": { "$ref": "#/$defs/address" },
+        "changed": { "type": "boolean", "description": "The import changed since the previous scan; false on the first scan." }
+      }
+    },
+    "protect": {
+      "x-group": "integrity",
+      "description": "A protection change on a module listed in `[Protect] WatchModules`.",
+      "type": "object",
+      "required": ["module", "offset", "size", "new", "old", "status", "caller"],
+      "properties": {
+        "module": { "type": "string" },
+        "offset": { "$ref": "#/$defs/hex", "description": "Offset of the range in the module." },
+        "size": { "$ref": "#/$defs/hex" },
+        "new": { "type": "string", "description": "New protection." },
+        "old": { "type": "string", "description": "Previous protection; `?` when unknown." },
+        "status": { "$ref": "#/$defs/hex", "description": "NTSTATUS." },
+        "caller": { "$ref": "#/$defs/stack" }
+      }
+    },
+    "exec_alloc": {
+      "x-group": "watched",
+      "description": "Private memory allocated as, or changed to, executable (`[Detours] ExecAlloc`).",
+      "type": "object",
+      "required": ["via", "base", "size", "protection", "caller"],
+      "properties": {
+        "via": { "enum": ["alloc", "protect"], "description": "`alloc` for an allocation, `protect` for a protection change." },
+        "base": { "$ref": "#/$defs/hex" },
+        "size": { "$ref": "#/$defs/count" },
+        "protection": { "type": "string" },
+        "caller": { "$ref": "#/$defs/stack" }
+      }
+    },
+    "wndproc_set": {
+      "x-group": "watched",
+      "description": "`SetWindowLongPtr(GWLP_WNDPROC)` on any window (`[Detours] WndProc`).",
+      "type": "object",
+      "required": ["hwnd", "proc", "previous", "caller"],
+      "properties": {
+        "hwnd": { "$ref": "#/$defs/hex" },
+        "proc": { "$ref": "#/$defs/address" },
+        "previous": { "$ref": "#/$defs/address" },
+        "caller": { "$ref": "#/$defs/stack" }
+      }
+    },
+    "uef_set": {
+      "x-group": "watched",
+      "description": "`SetUnhandledExceptionFilter` (`[Detours] Uef`).",
+      "type": "object",
+      "required": ["filter", "previous", "caller"],
+      "properties": { "filter": { "$ref": "#/$defs/address" }, "previous": { "$ref": "#/$defs/address" }, "caller": { "$ref": "#/$defs/stack" } }
+    },
+    "veh_add": {
+      "x-group": "watched",
+      "description": "`AddVectoredExceptionHandler` (`[Detours] Veh`).",
+      "type": "object",
+      "required": ["handler", "first", "caller"],
+      "properties": {
+        "handler": { "$ref": "#/$defs/address" },
+        "first": { "type": "boolean", "description": "Added as the first handler rather than the last." },
+        "caller": { "$ref": "#/$defs/stack" }
+      }
+    },
+    "watch_hit": {
+      "x-group": "watched",
+      "description": "A hardware watchpoint from `[Watch] Addresses` fired.",
+      "type": "object",
+      "required": ["watch", "kind", "at", "caller"],
+      "properties": {
+        "watch": { "type": "string", "description": "The watch as configured, `module+0xOFFSET`." },
+        "kind": { "enum": ["write", "read/write", "execute"] },
+        "at": { "$ref": "#/$defs/address", "description": "For data watchpoints, the instruction after the access." },
+        "value": { "$ref": "#/$defs/hex", "description": "For data watchpoints, the value afterwards; execute watchpoints have none." },
+        "caller": { "$ref": "#/$defs/stack" }
+      },
+      "if": { "properties": { "kind": { "const": "execute" } } },
+      "then": { "not": { "required": ["value"] } },
+      "else": { "required": ["value"] }
+    },
+    "hook": {
+      "x-group": "sdk",
+      "description": "A mod registered a hook.",
+      "type": "object",
+      "required": ["target", "owner", "purpose", "caller"],
+      "properties": {
+        "target": { "$ref": "#/$defs/address" },
+        "owner": { "type": "string" },
+        "purpose": { "type": "string" },
+        "caller": { "type": "string", "description": "Module that called the SDK; empty if unknown." }
+      }
+    },
+    "breadcrumb": {
+      "x-group": "sdk",
+      "description": "A mod left a note.",
+      "type": "object",
+      "required": ["source", "text", "caller"],
+      "properties": {
+        "source": { "type": "string" },
+        "text": { "type": "string" },
+        "caller": { "type": "string", "description": "Module that called the SDK; empty if unknown." }
+      }
+    },
+    "context": {
+      "x-group": "sdk",
+      "description": "A mod set a context value.",
+      "type": "object",
+      "required": ["source", "key"],
+      "properties": {
+        "source": { "type": "string" },
+        "key": { "type": "string" },
+        "value": { "type": "string", "description": "Omitted when the value was cleared." }
+      }
+    },
+    "bundle_file": {
+      "x-group": "sdk",
+      "description": "A mod asked for a file in the report bundle.",
+      "type": "object",
+      "required": ["source", "path", "caller"],
+      "properties": {
+        "source": { "type": "string" },
+        "path": { "type": "string", "description": "The file to add." },
+        "caller": { "type": "string", "description": "Module that called the SDK; empty if unknown." }
+      }
+    }
+  }
+}

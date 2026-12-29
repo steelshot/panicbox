@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/panicbox", "crates/panicbox-build", "crates/panicbox-shared", "crates/panicbox-sdk", "crates/panicbox-report", "crates/panicbox-cli", "crates/panicbox-harness", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+panicbox-build = { path = "crates/panicbox-build" }
+panicbox-shared = { path = "crates/panicbox-shared" }
+panicbox-sdk = { path = "crates/panicbox-sdk" }
+windows-sys = "0.101.0"
+
+# The plugin runs inside someone else's process: a panic must never unwind into game code.
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = "symbols"

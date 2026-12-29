@@ -1,0 +1,5 @@
+[build]
+target = "x86_64-pc-windows-gnu"
+
+[alias]
+xtask = "run --locked --quiet --target-dir target/xtask --package xtask --"

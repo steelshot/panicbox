@@ -1,0 +1,60 @@
+// Dependency updates are reviewed and merged by hand. Pull request titles decide whether a merge is released:
+// - fix(security): dependencies with known vulnerabilities, proposed as soon as a fix is published.
+// - chore(deps): Rust crates and the weekly Cargo.lock refresh.
+// - ci(deps): GitHub Actions and CI tools.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:best-practices"],
+  enabledManagers: ["cargo", "github-actions", "custom.regex"],
+  // "renovate" marks everything Renovate opens, so the project board's auto-add filter can skip it.
+  labels: ["dependencies", "renovate"],
+  dependencyDashboardLabels: ["renovate"],
+  automerge: false,
+  // Gives a bad release time to be noticed and yanked before it is proposed.
+  minimumReleaseAge: "3 days",
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  semanticCommitScope: "deps",
+  // Transitive crates only change through lockfile maintenance.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ["before 6am on monday"],
+  },
+  osvVulnerabilityAlerts: true,
+  // Renovate applies these after packageRules, so they override the rules' type and group.
+  vulnerabilityAlerts: {
+    labels: ["dependencies", "security", "renovate"],
+    groupName: "dependencies with security fixes",
+    semanticCommitType: "fix",
+    semanticCommitScope: "security",
+    schedule: ["at any time"],
+    minimumReleaseAge: null,
+  },
+  packageRules: [
+    {
+      matchManagers: ["cargo"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "Rust dependencies",
+    },
+    {
+      description: "Workflow actions and CI tools change nothing users run, so they are not released",
+      matchManagers: ["github-actions", "custom.regex"],
+      semanticCommitType: "ci",
+    },
+    {
+      matchManagers: ["github-actions", "custom.regex"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pinDigest"],
+      groupName: "CI dependencies",
+    },
+  ],
+  customManagers: [
+    {
+      description: "Tool versions in workflow environment variables, annotated with a # renovate: comment",
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+[A-Z0-9_]+: (?<currentValue>\\S+)",
+      ],
+    },
+  ],
+}

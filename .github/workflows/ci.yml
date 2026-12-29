@@ -1,0 +1,130 @@
+name: CI
+
+# On pull requests, the Windows build runs only when something it depends on changes, so documentation and artwork PRs
+# finish in seconds. Release PRs change Cargo.toml and Cargo.lock, so they run the full build. Workflow checks always
+# run. Manual runs check everything.
+#
+# "CI Passes" is the required status check; it passes when every job succeeded or the build was skipped as unaffected.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # list the pull request's files
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+    steps:
+      - name: Classify the changed files
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - "**/*.rs"
+              - "**/Cargo.toml"
+              - Cargo.lock
+              - .cargo/**
+              - rustfmt.toml
+              - crates/**
+              - xtask/**
+              # Embedded by a test that checks every game profile is documented.
+              - docs/games.md
+              # The harness validates every event against it.
+              - docs/events.schema.json
+              # Generated from the schema; checked against it.
+              - docs/events.md
+              - .gitattributes
+              - .github/actions/setup-windows/**
+              - .github/about.*
+              - .github/scripts/package-release.ps1
+              - .github/workflows/ci.yml
+
+  rust:
+    name: Windows GNU
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=crate depName=cargo-about
+      CARGO_ABOUT_VERSION: 0.9.3
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-windows
+      - name: Install cargo-about
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-about@${{ env.CARGO_ABOUT_VERSION }}
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Lint Rust
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Run workspace tests
+        run: cargo test --locked --workspace
+      - name: Check the generated SDK header
+        run: cargo xtask header --check
+      - name: Check the generated event documentation
+        run: cargo xtask events-doc --check
+      - name: Run the Windows integration harness
+        run: cargo xtask harness
+      # The release packages the same distribution, so a packaging error shows up here rather than after tagging.
+      - name: Check release packaging
+        run: |
+          .\.github\scripts\package-release.ps1 -Version 0.0.0-ci -SourceUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+
+  workflows:
+    name: Workflow checks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # renovate: datasource=github-releases depName=zizmorcore/zizmor extractVersion=^v(?<version>.+)$
+      ZIZMOR_VERSION: 1.33.1
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint workflows
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+      - name: Audit workflow security
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: ${{ env.ZIZMOR_VERSION }}
+          advanced-security: false
+          online-audits: false
+
+  all:
+    name: CI Passes
+    if: always()
+    needs: [changes, rust, workflows]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to have passed, or the build to have been skipped as unaffected
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: rust
